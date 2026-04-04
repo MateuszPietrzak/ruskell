@@ -17,8 +17,27 @@ pub trait Monad: Applicative {
         Self::pure(a)
     }
 
-    fn bind<A, B>(lhs: &Self::Wrapped<A>, rhs: impl Fn(&A) -> Self::Wrapped<B>) -> Self::Wrapped<B>;
+    fn bind<A, B>(lhs: &Self::Wrapped<A>, rhs: impl Fn(&A) -> Self::Wrapped<B>)
+    -> Self::Wrapped<B>;
 }
+
+macro_rules! doM {
+    ($type:ident, {$bind_name:ident ; $head:expr}, $($block_tail:tt),+) => {
+        $type::bind(&$head, move |$bind_name| {
+            let $bind_name = *$bind_name;
+            doM!($type, $($block_tail),+)
+        })
+    };
+    ($type:ident, {$head:expr}, $($block_tail:tt),+) => {
+        $type::bind(&$head, move |_| {
+            doM!($type, $($block_tail),+)
+        })
+    };
+    ($type:ident, {$block_head:expr}) => {
+        $block_head
+    };
+}
+
 
 #[derive(Debug, PartialEq, Eq)]
 enum Maybe<A> {
@@ -62,26 +81,7 @@ impl Monad for Maybe<()> {
     }
 }
 
-
-macro_rules! doM {
-    ($type:ident, $bind_name:ident : $head:expr, $($tail:expr),+) => {
-        $type::bind(&$head, move |$bind_name| {
-            doM!($type, $($tail),*)
-        })
-    };
-    ($type:ident, $head:expr, $($tail:expr),+) => {
-        $type::bind(&$head, move |_| {doM!($type, $($tail),*)})
-    };
-    ($type:ident, $head:expr) => {
-        $head
-    }
-}
-
 fn main() {
-    let res = doM! { Maybe,
-        x : Maybe::Just(1),
-        Maybe::ret(*x)
-    };
 }
 
 #[cfg(test)]
@@ -111,11 +111,13 @@ mod tests {
     #[test]
     fn maybe_applicative_apply_2() {
         let res = Maybe::apply(
-            &Maybe::apply(&Maybe::pure(|x: &i32| {
-                let x_val = *x;
-                move |y: &i32| x_val + *y
-            }
-            ), &Maybe::Just(3)),
+            &Maybe::apply(
+                &Maybe::pure(|x: &i32| {
+                    let x_val = *x;
+                    move |y: &i32| x_val + *y
+                }),
+                &Maybe::Just(3),
+            ),
             &Maybe::Just(5),
         );
         assert_eq!(res, Maybe::Just(8));
@@ -144,12 +146,46 @@ mod tests {
     #[test]
     fn do_notation() {
         let res = doM! { Maybe,
-            x : Maybe::Just(1),
-            Maybe::ret(*x)
+            {x ; Maybe::Just(1)},
+            {y ; Maybe::Just(2)},
+            {Maybe::ret(x + y)}
         };
 
-        //let res = Maybe::bind(&Maybe::Just(1), move |x| Maybe::ret(*x));
+        assert_eq!(res, Maybe::Just(3));
+    }
 
-        assert_eq!(res, Maybe::Just(1));
+    #[test]
+    fn do_notation_2() {
+        let res = doM! { Maybe,
+            {x ; Maybe::Just(1)},
+            {y ; Maybe::<u32>::Nothing },
+            {Maybe::ret(x + y)}
+        };
+
+        assert_eq!(res, Maybe::<u32>::Nothing);
+    }
+
+    #[test]
+    fn do_notation_3() {
+        let res = doM! { Maybe,
+            {x ; Maybe::Just(1)},
+            { Maybe::Just(10) },
+            {y ; Maybe::Just(2) },
+            {Maybe::ret(x + y)}
+        };
+
+        assert_eq!(res, Maybe::Just(3));
+    }
+
+    #[test]
+    fn do_notation_4() {
+        let res = doM! { Maybe,
+            {x ; Maybe::Just(1)},
+            { Maybe::<u32>::Nothing },
+            {y ; Maybe::Just(2) },
+            {Maybe::ret(x + y)}
+        };
+
+        assert_eq!(res, Maybe::Nothing);
     }
 }
