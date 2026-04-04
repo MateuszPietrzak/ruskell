@@ -62,6 +62,28 @@ impl Monad for Maybe<()> {
     }
 }
 
+
+macro_rules! doM {
+    ($type:ident, $bind_name:ident : $head:expr, $($tail:expr),+) => {
+        $type::bind(&$head, move |$bind_name| {
+            doM!($type, $($tail),*)
+        })
+    };
+    ($type:ident, $head:expr, $($tail:expr),+) => {
+        $type::bind(&$head, move |_| {doM!($type, $($tail),*)})
+    };
+    ($type:ident, $head:expr) => {
+        $head
+    }
+}
+
+fn main() {
+    let res = doM! { Maybe,
+        x : Maybe::Just(1),
+        Maybe::ret(*x)
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,5 +139,17 @@ mod tests {
         assert_eq!(res, Maybe::Just(3));
         let res = Maybe::bind(&Maybe::ret(0), safe_div(&9));
         assert_eq!(res, Maybe::Nothing);
+    }
+
+    #[test]
+    fn do_notation() {
+        let res = doM! { Maybe,
+            x : Maybe::Just(1),
+            Maybe::ret(*x)
+        };
+
+        //let res = Maybe::bind(&Maybe::Just(1), move |x| Maybe::ret(*x));
+
+        assert_eq!(res, Maybe::Just(1));
     }
 }
