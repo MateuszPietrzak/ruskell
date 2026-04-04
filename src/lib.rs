@@ -22,7 +22,7 @@ pub trait Monad: Applicative {
 }
 
 macro_rules! doM {
-    ($type:ident, {$bind_name:ident ; $head:expr}, $($block_tail:tt),+) => {
+    ($type:ident, {$bind_name:ident <- $head:expr}, $($block_tail:tt),+) => {
         $type::bind(&$head, move |$bind_name| {
             let $bind_name = *$bind_name;
             doM!($type, $($block_tail),+)
@@ -81,8 +81,6 @@ impl Monad for Maybe<()> {
     }
 }
 
-fn main() {
-}
 
 #[cfg(test)]
 mod tests {
@@ -146,8 +144,8 @@ mod tests {
     #[test]
     fn do_notation() {
         let res = doM! { Maybe,
-            {x ; Maybe::Just(1)},
-            {y ; Maybe::Just(2)},
+            {x <- Maybe::Just(1)},
+            {y <- Maybe::Just(2)},
             {Maybe::ret(x + y)}
         };
 
@@ -157,8 +155,8 @@ mod tests {
     #[test]
     fn do_notation_2() {
         let res = doM! { Maybe,
-            {x ; Maybe::Just(1)},
-            {y ; Maybe::<u32>::Nothing },
+            {x <- Maybe::Just(1)},
+            {y <- Maybe::<u32>::Nothing },
             {Maybe::ret(x + y)}
         };
 
@@ -168,9 +166,9 @@ mod tests {
     #[test]
     fn do_notation_3() {
         let res = doM! { Maybe,
-            {x ; Maybe::Just(1)},
+            {x <- Maybe::Just(1)},
             { Maybe::Just(10) },
-            {y ; Maybe::Just(2) },
+            {y <- Maybe::Just(2) },
             {Maybe::ret(x + y)}
         };
 
@@ -180,9 +178,9 @@ mod tests {
     #[test]
     fn do_notation_4() {
         let res = doM! { Maybe,
-            {x ; Maybe::Just(1)},
+            {x <- Maybe::Just(1)},
             { Maybe::<u32>::Nothing },
-            {y ; Maybe::Just(2) },
+            {y <- Maybe::Just(2) },
             {Maybe::ret(x + y)}
         };
 
